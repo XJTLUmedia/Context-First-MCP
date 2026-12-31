@@ -1,7 +1,7 @@
 {
   "name": "context-first-mcp",
   "version": "1.2.3",
-  "description": "Context Custodian MCP server — npx entry point for local stdio transport",
+  "description": "Context Custodian MCP server \u2014 npx entry point for local stdio transport",
   "mcpName": "io.github.XJTLUmedia/context-first-mcp",
   "license": "MIT",
   "type": "module",
@@ -15,7 +15,8 @@
     "build": "tsc",
     "dev": "tsc --watch",
     "start": "node dist/index.js",
-    "clean": "rm -rf dist"
+    "clean": "rm -rf dist",
+    "prepublishOnly": "node ../../scripts/check-release.mjs"
   },
   "dependencies": {
     "@xjtlumedia/context-first-mcp-server": "workspace:*",

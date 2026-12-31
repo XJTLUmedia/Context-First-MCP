@@ -49,8 +49,8 @@ const CURATE_ACTIONS = new Set([
 export const memoryLayerInputSchema = z.object({
   sessionId: z
     .string()
-    .default("default")
-    .describe("Session identifier"),
+    .optional()
+    .describe("Session identifier (defaults to default only when omitted from both levels)"),
   action: z
     .enum(ACTION_NAMES)
     .optional()
@@ -75,6 +75,20 @@ export const memoryLayerInputSchema = z.object({
 });
 
 export type MemoryLayerInput = z.infer<typeof memoryLayerInputSchema>;
+
+/** The outer ID is canonical; support legacy nested-only calls without allowing conflicts. */
+export function resolveMemorySessionId(input: MemoryLayerInput): string {
+  const outer = input.sessionId;
+  const nested = input.params.sessionId;
+  if (nested !== undefined && typeof nested !== "string") {
+    throw new Error("params.sessionId must be a string when provided");
+  }
+  if (outer !== undefined && nested !== undefined && outer !== nested) {
+    throw new Error("Conflicting sessionId values: pass one ID or matching IDs");
+  }
+  return outer ?? nested ?? "default";
+}
+
 
 // ─── FSM: select action from params ───
 function selectAction(params: Record<string, unknown>): string | null {
@@ -167,8 +181,14 @@ async function runAction(
 export async function handleMemoryLayer(
   memoryManager: UnifiedMemoryManager,
   input: MemoryLayerInput,
-): Promise<{ content: Array<{ type: "text"; text: string }> }> {
+): Promise<{ content: Array<{ type: "text"; text: string }>; isError?: boolean }> {
   const { action: override, params } = input;
+  let sessionId: string;
+  try {
+    sessionId = resolveMemorySessionId(input);
+  } catch (error) {
+    return { content: [{ type: "text", text: JSON.stringify({ error: String(error) }) }], isError: true };
+  }
   const selected = override ?? selectAction(params);
 
   if (!selected) {
@@ -199,7 +219,7 @@ export async function handleMemoryLayer(
     };
   }
 
-  const { result, error } = await runAction(selected, memoryManager, params);
+  const { result, error } = await runAction(selected, memoryManager, { ...params, sessionId });
 
   if (error) {
     return {

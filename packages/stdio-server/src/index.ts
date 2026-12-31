@@ -1,12 +1,17 @@
 #!/usr/bin/env node
 
+import { readFileSync } from "node:fs";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
-import { createContextFirstServer } from "@xjtlumedia/context-first-mcp-server";
 
 async function main() {
+  // A transitive dotenv loader otherwise prints human-readable banners on stdout,
+  // corrupting the stdio JSON-RPC transport before initialization.
+  process.env.DOTENV_CONFIG_QUIET = "true";
+  process.env.DOTENV_CONFIG_DEBUG = "false";
+  const { createContextFirstServer } = await import("@xjtlumedia/context-first-mcp-server");
   const { server, store } = createContextFirstServer({
     name: "context-first-mcp",
-    version: "1.0.5",
+    version: JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")).version,
   });
 
   const transport = new StdioServerTransport();

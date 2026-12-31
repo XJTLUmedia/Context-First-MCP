@@ -5,3 +5,8 @@ dist/
 *.tsbuildinfo
 .env
 .env.local
+
+# Locally generated research artifacts may contain private material.
+context-first-research-output/
+.env.*
+!.env.example

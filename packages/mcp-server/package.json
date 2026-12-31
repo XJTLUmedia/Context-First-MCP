@@ -1,7 +1,7 @@
 {
   "name": "@xjtlumedia/context-first-mcp-server",
   "version": "1.2.5",
-  "description": "Core MCP server library — tools, state engine, and analysis for context-first conversation management",
+  "description": "Core MCP server library \u2014 tools, state engine, and analysis for context-first conversation management",
   "license": "MIT",
   "type": "module",
   "main": "./dist/index.js",
@@ -19,7 +19,8 @@
     "build": "tsc",
     "dev": "tsc --watch",
     "test": "vitest run",
-    "clean": "rm -rf dist"
+    "clean": "rm -rf dist",
+    "prepublishOnly": "node ../../scripts/check-release.mjs"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.29.0",

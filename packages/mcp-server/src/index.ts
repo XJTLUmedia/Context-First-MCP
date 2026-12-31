@@ -15,6 +15,7 @@ import {
 import {
   memoryLayerInputSchema,
   handleMemoryLayer,
+  resolveMemorySessionId,
   type MemoryLayerInput,
 } from "./tools/memory-layer.js";
 import {
@@ -243,9 +244,17 @@ export function createContextFirstServer(options: CreateServerOptions = {}) {
     "memory",
     "[MEMORY] 6 sub-tools: store (hierarchical ingest), recall (adaptive gate retrieval), compact (compress with integrity), graph (knowledge graph with PageRank), inspect (tier status), curate (importance-based curation). Auto-selects based on params or use 'action' to override. TOOL NAME: memory (use underscores).",
     memoryLayerInputSchema.shape,
-    withBootstrapGate("memory", withLoopReminder(
-      async (input: MemoryLayerInput) => handleMemoryLayer(memoryManager, input)
-    ))
+    async (input: MemoryLayerInput) => {
+      let sessionId: string;
+      try {
+        sessionId = resolveMemorySessionId(input);
+      } catch {
+        return handleMemoryLayer(memoryManager, input);
+      }
+      return withBootstrapGate("memory", withLoopReminder(
+        async (normalized: MemoryLayerInput) => handleMemoryLayer(memoryManager, normalized)
+      ))({ ...input, sessionId });
+    }
   );
 
   // ─── Layer 4: Reasoning ───

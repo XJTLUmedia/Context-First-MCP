@@ -23,50 +23,28 @@ npx context-first-mcp
 
 ---
 
-> **37 research-backed tools** across 7 layers — context health, state, sandboxing, persistent memory, advanced reasoning, truthfulness verification, orchestration, structured research, and autonomous file export. One `context_loop` call replaces 6–7 individual tools and returns a unified action directive.
+> **8 callable MCP tools** combine context checks, session-scoped memory, reasoning, and structured research. `context_loop` returns a suggested next action. These are heuristic aids, not guarantees of truth or execution correctness.
 
 ---
 
 ## Why Your AI Conversations Break Down
 
-Long AI conversations fail in predictable ways. Context-First fixes all four:
+Long AI conversations fail in predictable ways. Context-First helps inspect and mitigate these four patterns:
 
 | Failure Mode | What Goes Wrong | Context-First Solution |
 |---|---|---|
-| **Context Drift** | AI forgets earlier decisions and intent as the conversation grows | `context_loop` + `detect_drift` continuously re-anchor every turn |
-| **Silent Contradiction** | New inputs silently overrule established facts — the AI doesn't notice | `detect_conflicts` compares every input against locked ground truth |
-| **Vague Execution** | AI proceeds on underspecified requirements, producing misaligned output | `check_ambiguity` + `abstention_check` ask clarifying questions instead of guessing |
-| **Hallucinated Success** | Tool outputs *look* successful but didn't actually achieve the goal | `verify_execution` rechecks whether the outcome matches the stated intent |
+| **Context Drift** | AI forgets earlier decisions and intent as the conversation grows | `context_loop` + `context_health(check: drift)` continuously re-anchor every turn |
+| **Silent Contradiction** | New inputs silently overrule established facts — the AI doesn't notice | `context_health(check: conflict)` compares every input against locked ground truth |
+| **Vague Execution** | AI proceeds on underspecified requirements, producing misaligned output | `context_health(check: ambiguity/abstention)` ask clarifying questions instead of guessing |
+| **Hallucinated Success** | Tool outputs *look* successful but didn't actually achieve the goal | `context_health(check: verify)` assesses whether the outcome matches the stated intent |
 
 ---
 
 ## What You Get
 
-**37 production-ready tools** grouped into 7 layers — plus 1 orchestrator that runs them all:
+The installed server exposes these eight tool names: `context_loop`, `context_health`, `sandbox`, `memory`, `reason`, `truthcheck`, `research_pipeline`, `export_research_files`. The capability names below are selector values, not separate MCP tools.
 
-```
-context_loop  ─────────────────────────────────────────────────────────────────
-  ├─ Layer 1 · Context Health   (9 tools)   recap, conflict, ambiguity, depth …
-  ├─ Layer 2 · Sandbox          (3 tools)   discover_tools, quarantine, merge
-  ├─ Layer 3 · Persistent Memory(6 tools)   store, recall, compact, graph …
-  ├─ Layer 4 · Advanced Reasoning(5 tools)  InftyThink, Coconut, KAG, MindEvo …
-  ├─ Layer 5 · Truthfulness     (7 tools)   NCB, IOE, verify_first, self_critique…
-  └─ State + Research Pipeline + Export     (7 tools)
-```
-
-**One call. One directive. One score.**
-
-```json
-{
-  "directive": {
-    "action": "clarify",
-    "contextHealth": 0.62,
-    "instruction": "Resolve with the user: (1) Is this a firm requirement? (2) Which framework?",
-    "autoExtractedFacts": { "deploy_to": "Vercel" },
-    "suggestedNextTools": ["verify_execution", "quarantine_context"]
-  }
-}
-```
+**Session lifetime:** this release keeps remembered content and locked facts in the running server process, scoped by `sessionId`. Locked-state entries have a 30-minute idle TTL. After server restart (including serverless cold starts), re-seed the facts and notes you need. Research pipeline files explicitly written to disk are separate artifacts, not automatically restored memory. Use a trusted project-local handoff for work across restarts.
 
 ---
 
@@ -124,78 +102,36 @@ npx context-first-mcp
 
 ---
 
-## Tool Reference
+## Two-minute repeat-use quickstart (local stdio)
 
-### Layer 1: Core Context Health (9 tools)
+Set one named `sessionId` per project/task. Use this synthetic example through your MCP client or MCP Inspector:
 
-| Tool | Purpose |
-|------|---------|
-| `context_loop` | **One-call orchestrator.** Runs 8 stages (ingest→recap→conflict→ambiguity→entropy→abstention→discovery→synthesis) and returns a single `directive` with `action`, `contextHealth` score, extracted facts, and suggested next tools |
-| `recap_conversation` | Extracts hidden intent, key decisions, and produces consolidated state summaries |
-| `detect_conflicts` | Compares new input against ground truth; surfaces contradictions |
-| `check_ambiguity` | Identifies underspecified requirements and generates clarifying questions |
-| `verify_execution` | Validates whether tool outputs actually achieved the stated goal |
-| `entropy_monitor` | Proxy-entropy scoring via lexical diversity, contradiction density, hedge frequency, and n-gram repetition (ERGO) |
-| `abstention_check` | 5-dimension confidence scoring — abstains with questions rather than hallucinating (RLAAR) |
-| `detect_drift` | Detects conversation drift from the original intent |
-| `check_depth` | Evaluates response depth against question complexity |
+```text
+context_loop({sessionId:"demo",messages:[{role:"user",content:"Preserve the public API.",turn:1}]})
+context_health({sessionId:"demo",check:"set_state",params:{key:"required_library",value:"SQLite",source:"user-confirmed"}})
+context_health({sessionId:"demo",check:"conflict",params:{newMessage:"Change required_library from SQLite to PostgreSQL."}})
+memory({sessionId:"demo",action:"store",params:{role:"user",content:"Project rule: preserve the public API and use SQLite for local persistence."}})
+memory({sessionId:"demo",action:"recall",params:{query:"SQLite public API constraints"}})
+```
 
-### Layer 1b: State Management (4 tools)
+The conflict check should flag the proposed change; the recall should return the stored rule. Continue the same session on later turns and read the directive, then verify actual work with independent tests or source evidence. Before ending the working session, write the decisions, corrections and actual test evidence into your own local handoff document if you need them tomorrow. **Do not use a shared process for mutually untrusted users.** The session ID routes state, not authentication. Use a dedicated process per workspace or trust boundary.
 
-| Tool | Purpose |
-|------|---------|
-| `get_state` | Retrieve confirmed facts and task status |
-| `set_state` | Lock in ground truth — subsequent conflict checks run against these values |
-| `clear_state` | Reset specific keys or all state |
-| `get_history_summary` | Compressed conversation history with intent annotations |
+For memory calls, use the outer `sessionId`. Legacy nested-only `params.sessionId` is accepted. If both are present they must match, otherwise the call is rejected; omitting both selects `default`.
 
-### Layer 2: Sandbox & Discovery (3 tools)
+## Tool Reference (8 callable tools)
 
-| Tool | Method | Purpose |
-|------|--------|---------|
-| `discover_tools` | MCP-Zero + ScaleMCP | Natural-language tool routing — returns only semantically relevant tools, reducing context bloat by up to 98% |
-| `quarantine_context` | Multi-Agent Quarantine | Create isolated memory silos for sub-tasks, preventing intent dilution |
-| `merge_quarantine` | Multi-Agent Quarantine | Merge silo results with noise filtering — only promoted keys return to main context |
+| Tool | Selectors / purpose |
+|---|---|
+| `context_loop` | Aggregate health checks and directive |
+| `context_health` | `check`: recap, conflict, ambiguity, verify, entropy, abstention, grounding, drift, depth, get_state, set_state, clear_state, history |
+| `sandbox` | `action`: discover, quarantine, merge; logical isolation of analysis, not an OS sandbox |
+| `memory` | `action`: store, recall, compact, graph, inspect, curate; use `params` for the selected operation |
+| `reason` | `method`: inftythink, coconut, extracot, mindevolution, kagthinker |
+| `truthcheck` | `check`: probe, truth_direction, ncb, logic, verify_first, ioe, self_critique |
+| `research_pipeline` | Structured research stages; writes research artifacts to disk and needs your sources |
+| `export_research_files` | Export research artifacts, separate from process-local memory |
 
-### Layer 3: Persistent Memory (6 tools)
-
-| Tool | Purpose |
-|------|---------|
-| `memory_store` | Store findings, decisions, and intermediate results with metadata |
-| `memory_recall` | Retrieve relevant memories by semantic query |
-| `memory_compact` | Compress and consolidate memory entries |
-| `memory_graph` | Build and query a knowledge graph from stored memories |
-| `memory_inspect` | Inspect memory store contents and statistics |
-| `memory_curate` | Deduplicate and organize memory entries |
-
-### Layer 4: Advanced Reasoning (5 tools)
-
-| Tool | Method | Purpose |
-|------|--------|---------|
-| `inftythink_reason` | InftyThink | Infinite-depth reasoning with adaptive stopping |
-| `coconut_reason` | Coconut | Chain-of-Continuous-Thought in latent space |
-| `extracot_compress` | ExtraCoT | Compress chain-of-thought while preserving reasoning fidelity |
-| `mindevolution_solve` | MindEvolution | Evolutionary search over the solution space |
-| `kagthinker_solve` | KAG-Thinker | Knowledge-augmented generation with structured thinking |
-
-### Layer 5: Truthfulness & Verification (7 tools)
-
-| Tool | Purpose |
-|------|---------|
-| `probe_internal_state` | Probe model consistency across paraphrased prompts |
-| `detect_truth_direction` | Detect whether model reasoning is trending toward or away from truth |
-| `ncb_check` | Neighborhood consistency check across semantically equivalent inputs |
-| `check_logical_consistency` | Verify logical coherence of reasoning chains |
-| `verify_first` | Pre-verification before committing to claims |
-| `ioe_self_correct` | Intrinsic-extrinsic self-correction |
-| `self_critique` | Structured self-critique with improvement suggestions |
-
-### Research Pipeline & Export (2 tools)
-
-| Tool | Purpose |
-|------|---------|
-| `research_pipeline` | Structured research orchestration across `init → gather → analyze → verify → finalize`. Covers all 34 underlying tool-equivalents — state, sandboxing, memory, reasoning, truthfulness, context health. **Writes files autonomously to disk** as the pipeline runs; no LLM cooperation needed for file output. |
-| `export_research_files` | Writes every verified report chunk and/or every raw evidence batch to disk in a single call. |
+Check `tools/list` in the actual client for the schemas; sub-operation names are not callable individually.
 
 ---
 
@@ -251,7 +187,7 @@ The `context_loop` response includes a top-level `directive` object designed for
     "questions": ["Could you specify exactly what you mean?", "Is this a firm requirement?"],
     "contextHealth": 0.62,
     "autoExtractedFacts": { "framework": "React", "deploy_to": "Vercel" },
-    "suggestedNextTools": ["verify_execution", "quarantine_context"]
+    "suggestedNextTools": ["context_health", "sandbox"]
   }
 }
 ```
@@ -310,7 +246,7 @@ When using Context-First MCP:
 2. Call context_loop every 2–3 tool calls
 3. Call context_loop AFTER generating long-form output
 4. ALWAYS follow directive.action (proceed/clarify/reset/abstain/deepen/verify)
-5. Use memory_store to save findings; memory_recall to retrieve them
+5. Use memory(action: store) to save findings; memory(action: recall) to retrieve them
 ```
 
 ### Research Task Workflow
@@ -342,7 +278,7 @@ Automation shortcut:
 │                                                               │
 │  Layer 1: Context Health    (9 tools)                         │
 │  Layer 2: Sandbox           (3 tools)                         │
-│  Layer 3: Persistent Memory (6 tools)                         │
+│  Layer 3: Session Memory (6 actions)                         │
 │  Layer 4: Advanced Reasoning(5 tools)                         │
 │  Layer 5: Truthfulness      (7 tools)                         │
 │  State (4) · Orchestrator · Pipeline · Export                 │
@@ -352,20 +288,20 @@ Automation shortcut:
         │ stdio-server │         │ remote-server │
         │ (npx local)  │         │   (Vercel)    │
         │   stdio      │         │ Streamable    │
-        │  37 tools    │         │    HTTP       │
-        └──────────────┘         │   37 tools    │
+        │  8 tools    │         │    HTTP       │
+        └──────────────┘         │   8 tools    │
                                  └───────────────┘
 ```
 
 - **Core library** (`@xjtlumedia/context-first-mcp-server`): All tool implementations. Zero external API keys — heuristic-based by default.
-- **stdio-server** (`context-first-mcp`): `npx` entry point, stdio transport, 37 tools.
-- **remote-server**: Vercel serverless, Streamable HTTP transport, 37 tools.
+- **stdio-server** (`context-first-mcp`): `npx` entry point, stdio transport, 8 tools.
+- **remote-server**: Vercel serverless, Streamable HTTP transport, 8 tools.
 
 ---
 
 ## Frontend Demo
 
-Try all 37 tools live in your browser at **[context-first-mcp.vercel.app](https://context-first-mcp.vercel.app)**.
+Try the frontend demo in your browser at **[context-first-mcp.vercel.app](https://context-first-mcp.vercel.app)**.
 
 ---
 
@@ -406,3 +342,9 @@ See [CONTRIBUTING.md](CONTRIBUTING.md).
 *Built for every developer tired of watching their AI lose the plot.*
 
 </div>
+
+## Release source integrity
+
+The npm 1.2.6 compiled packages contain behavior absent from the public source checkout that their `gitHead` identifies. The committed manifests here are not the published 1.2.6 release manifests. Do **not** publish from this tree as a replacement for 1.2.6 until the original release source is recovered and the session-isolation regression passes. Source maps in both 1.2.6 archives omit `sourcesContent`; they do not restore that missing source.
+
+For future releases, run `CONTEXT_FIRST_RELEASE_VERSION=<planned-version> pnpm check:release` after synchronizing manifests, building and committing the source. This checks version alignment and a clean source tree; also pack and smoke-test the installable CLI (including session IDs) before publishing. The version check alone is not a complete release audit.
